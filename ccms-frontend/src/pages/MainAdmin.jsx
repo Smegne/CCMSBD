@@ -13,6 +13,7 @@ import {
   InputGroup
 } from "react-bootstrap";
 import { PencilSquare, Trash, Search, Download, Phone } from "react-bootstrap-icons";
+import * as XLSX from 'xlsx';
 import logo from "../assets/logo.png";
 
 // ✅ Import mock data
@@ -49,6 +50,7 @@ function MainAdmin({ currentUser }) {
 
   const [officialSearch, setOfficialSearch] = useState(""); // 🔥 Search input for officials
   const [riskSearch, setRiskSearch] = useState(""); // 🔥 Search input for risks
+  const [riskStatusFilter, setRiskStatusFilter] = useState("all"); // 🔥 Status filter for risks
 
   // ✅ Load data from localStorage or fallback JSON
   useEffect(() => {
@@ -71,7 +73,7 @@ function MainAdmin({ currentUser }) {
 
     setSummary({
       totalOfficials: (storedOfficials || mockOfficials.officials).length,
-      studentsAtRisk: (storedRisks || mockRiskData.risks).length,
+      studentsAtRisk: (storedRisks || mockRiskData.risks).filter(risk => risk.status === "atRisk").length,
       clearanceRequests: 24, // Static for now
     });
   }, []);
@@ -83,7 +85,7 @@ function MainAdmin({ currentUser }) {
     setSummary((prev) => ({
       ...prev,
       totalOfficials: officials.length,
-      studentsAtRisk: risks.length,
+      studentsAtRisk: risks.filter(risk => risk.status === "atRisk").length,
     }));
   }, [officials, risks]);
 
@@ -174,12 +176,19 @@ function MainAdmin({ currentUser }) {
       .includes(officialSearch.toLowerCase())
   );
 
-  const filteredRisks = risks.filter((risk) =>
-    Object.values(risk)
+  const filteredRisks = risks.filter((risk) => {
+    const matchesSearch = Object.values(risk)
       .join(" ")
       .toLowerCase()
-      .includes(riskSearch.toLowerCase())
-  );
+      .includes(riskSearch.toLowerCase());
+
+    if (riskStatusFilter === "atRisk") {
+      return matchesSearch && risk.status === "atRisk";
+    } else if (riskStatusFilter === "resolved") {
+      return matchesSearch && risk.status === "resolved";
+    }
+    return matchesSearch;
+  });
 
   // ✅ Export filtered data to CSV
   const exportFilteredToCSV = (data, filename) => {
@@ -201,6 +210,31 @@ function MainAdmin({ currentUser }) {
     document.body.appendChild(link); // Required for Firefox
     link.click();
     document.body.removeChild(link);
+  };
+
+  // ✅ Export filtered data to Excel
+  const exportFilteredToExcel = (data, filename) => {
+    if (data.length === 0) {
+      alert("No data to export.");
+      return;
+    }
+
+    try {
+      // Create a new workbook
+      const workbook = XLSX.utils.book_new();
+      
+      // Convert data to worksheet
+      const worksheet = XLSX.utils.json_to_sheet(data);
+      
+      // Add worksheet to workbook
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Data");
+      
+      // Generate Excel file
+      XLSX.writeFile(workbook, `${filename}.xlsx`);
+    } catch (error) {
+      console.error("Error exporting to Excel:", error);
+      alert("Error exporting to Excel. Please try again.");
+    }
   };
 
   return (
@@ -307,6 +341,15 @@ function MainAdmin({ currentUser }) {
                 >
                   <Download className="me-1" /> Download CSV
                 </Button>
+                <Button
+                  variant="info"
+                  className="me-2"
+                  onClick={() =>
+                    exportFilteredToExcel(filteredOfficials, "filtered_officials")
+                  }
+                >
+                  <Download className="me-1" /> Export Excel
+                </Button>
                 <Button variant="primary" onClick={openAddModal}>
                   + Add Official
                 </Button>
@@ -380,24 +423,46 @@ function MainAdmin({ currentUser }) {
           <Card.Body>
             {/* Search bar */}
             <div className="d-flex justify-content-between align-items-center mb-3">
-              <InputGroup style={{ width: "300px" }}>
-                <InputGroup.Text>
-                  <Search />
-                </InputGroup.Text>
-                <Form.Control
-                  placeholder="Search risk students..."
-                  value={riskSearch}
-                  onChange={(e) => setRiskSearch(e.target.value)}
-                />
-              </InputGroup>
-              <Button
-                variant="success"
-                onClick={() =>
-                  exportFilteredToCSV(filteredRisks, "filtered_risk_students.csv")
-                }
-              >
-                <Download className="me-1" /> Download CSV
-              </Button>
+              <div className="d-flex align-items-center">
+                <InputGroup style={{ width: "300px" }} className="me-3">
+                  <InputGroup.Text>
+                    <Search />
+                  </InputGroup.Text>
+                  <Form.Control
+                    placeholder="Search risk students..."
+                    value={riskSearch}
+                    onChange={(e) => setRiskSearch(e.target.value)}
+                  />
+                </InputGroup>
+                <Form.Select
+                  style={{ width: "150px" }}
+                  value={riskStatusFilter}
+                  onChange={(e) => setRiskStatusFilter(e.target.value)}
+                >
+                  <option value="all">All Status</option>
+                  <option value="atRisk">At Risk Only</option>
+                  <option value="resolved">Resolved Only</option>
+                </Form.Select>
+              </div>
+              <div>
+                <Button
+                  variant="success"
+                  className="me-2"
+                  onClick={() =>
+                    exportFilteredToCSV(filteredRisks, "filtered_risk_students.csv")
+                  }
+                >
+                  <Download className="me-1" /> Download CSV
+                </Button>
+                <Button
+                  variant="info"
+                  onClick={() =>
+                    exportFilteredToExcel(filteredRisks, "filtered_risk_students")
+                  }
+                >
+                  <Download className="me-1" /> Export Excel
+                </Button>
+              </div>
             </div>
             <h5>Risk Tables Overview</h5>
             <Table striped bordered hover responsive>
@@ -409,6 +474,7 @@ function MainAdmin({ currentUser }) {
                   <th>Department</th>
                   <th>Risk Case</th>
                   <th>Added by</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -419,14 +485,21 @@ function MainAdmin({ currentUser }) {
                       <td>{risk.lastName}</td>
                       <td>{risk.studentId}</td>
                       <td>{risk.department}</td>
-                      <td>{risk.case}</td>
+                      <td>{risk.riskCase || risk.case}</td>
                       <td>{risk.addedBy}</td>
-
+                      <td>
+                        {risk.status === "atRisk" && (
+                          <span className="badge bg-danger">At Risk</span>
+                        )}
+                        {risk.status === "resolved" && (
+                          <span className="badge bg-success">Resolved</span>
+                        )}
+                      </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="4" className="text-center">
+                    <td colSpan="7" className="text-center">
                       No matching risk students found.
                     </td>
                   </tr>

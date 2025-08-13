@@ -17,11 +17,11 @@ import autoTable from 'jspdf-autotable';
 import mockStudentData from '../data/mockStudentData.json'; // adjust path
 import mockRiskData from '../data/mockRiskData.json';       // adjust path
 
-function ClearanceForm({ show, handleClose }) {
+function ClearanceForm({ show, handleClose, currentUser }) {
   const [formData, setFormData] = useState({
     studentName: '',
     fatherName: '',
-    grandFatherName: '', // Added Grandfather name
+    grandFatherName: '', 
     sex: 'Male',
     studentId: '',
     department: '',
@@ -38,13 +38,35 @@ function ClearanceForm({ show, handleClose }) {
   const [status, setStatus] = useState(null);
   const [pdfPreview, setPdfPreview] = useState(false);
 
-  // Auto-fill current date on modal open
+  // Auto-fill student data from mock data when modal opens
   useEffect(() => {
-    if (show) {
-      const nowISO = new Date().toISOString().slice(0, 16);
-      setFormData((prev) => ({ ...prev, date: nowISO }));
+    if (show && currentUser) {
+      const studentData = mockStudentData.students.find(
+        student => student.studentId === currentUser.id
+      );
+      
+      if (studentData) {
+        setFormData(prev => ({
+          ...prev,
+          studentName: studentData.studentName || '',
+          studentId: studentData.studentId || '',
+          department: studentData.department || '',
+          // Remove auto-fill for academic year, semester, and year of study - let students fill these
+          academicYear: '',
+          semester: '',
+          yearOfStudy: '',
+          // Auto-fill family information
+          fatherName: studentData.fatherName || '',
+          grandFatherName: studentData.grandFatherName || '',
+          // Auto-fill sex from database
+          sex: studentData.sex || 'Male',
+          reason: '',
+          otherReason: '',
+          date: new Date().toISOString().slice(0, 16)
+        }));
+      }
     }
-  }, [show]);
+  }, [show, currentUser]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -55,21 +77,12 @@ function ClearanceForm({ show, handleClose }) {
   const validateForm = () => {
     const newErrors = {};
 
-    if (!formData.studentName.trim())
-      newErrors.studentName = 'Student Name is required.';
-    if (!formData.fatherName.trim())
-      newErrors.fatherName = 'Father\'s Name is required.';
-    if (!formData.grandFatherName.trim())
-      newErrors.grandFatherName = 'Grandfather\'s Name is required.';
-    if (!formData.studentId.trim())
-      newErrors.studentId = 'Student ID is required.';
-    if (!formData.department.trim())
-      newErrors.department = 'Department is required.';
+    // Validate dynamic fields that user needs to fill
     if (!formData.academicYear.trim())
       newErrors.academicYear = 'Academic Year is required.';
-    if (!formData.semester)
-      newErrors.semester = 'Semester selection is required.';
-    if (!formData.yearOfStudy)
+    if (!formData.semester.trim())
+      newErrors.semester = 'Semester is required.';
+    if (!formData.yearOfStudy.trim())
       newErrors.yearOfStudy = 'Year of Study is required.';
     if (!formData.reason)
       newErrors.reason = 'Reason for Clearance is required.';
@@ -188,7 +201,8 @@ function ClearanceForm({ show, handleClose }) {
       const riskEntry = mockRiskData.risks.find(
         (entry) =>
           entry.studentId.trim().toLowerCase() ===
-          formData.studentId.trim().toLowerCase()
+          formData.studentId.trim().toLowerCase() &&
+          entry.status === "atRisk"
       );
 
       if (riskEntry) {
@@ -237,12 +251,17 @@ function ClearanceForm({ show, handleClose }) {
 
         <Form onSubmit={handleSubmit} className="p-4 bg-white rounded shadow-sm border">
           <h5 className="fw-bold border-bottom pb-2 mb-3 text-primary">Personal Information</h5>
+          
+          <Alert variant="info" className="mb-3">
+            <strong>📋 Form Information:</strong> Fields marked with <span className="text-muted">(Auto-filled)</span> are pre-filled from your student profile. 
+            You only need to complete the remaining fields marked with <span className="text-danger">*</span>.
+          </Alert>
 
           {/* Student Name */}
           <Row className="mb-3">
             <Col md={6} className="mb-3">
               <Form.Group controlId="studentName">
-                <Form.Label className="fw-bold">Student Name *</Form.Label>
+                <Form.Label className="fw-bold">Student Name <small className="text-muted">(Auto-filled)</small></Form.Label>
                 <Form.Control
                   type="text"
                   name="studentName"
@@ -251,6 +270,8 @@ function ClearanceForm({ show, handleClose }) {
                   isInvalid={!!errors.studentName}
                   placeholder="John Doe"
                   required
+                  readOnly
+                  className="bg-light"
                 />
                 <Form.Control.Feedback type="invalid">
                   {errors.studentName}
@@ -261,7 +282,7 @@ function ClearanceForm({ show, handleClose }) {
             {/* Father Name */}
             <Col md={6} className="mb-3">
               <Form.Group controlId="fatherName">
-                <Form.Label className="fw-bold">Father’s Name *</Form.Label>
+                <Form.Label className="fw-bold">Father's Name <small className="text-muted">(Auto-filled)</small></Form.Label>
                 <Form.Control
                   type="text"
                   name="fatherName"
@@ -270,6 +291,8 @@ function ClearanceForm({ show, handleClose }) {
                   isInvalid={!!errors.fatherName}
                   placeholder="Father Name"
                   required
+                  readOnly
+                  className="bg-light"
                 />
                 <Form.Control.Feedback type="invalid">
                   {errors.fatherName}
@@ -282,7 +305,7 @@ function ClearanceForm({ show, handleClose }) {
           <Row className="mb-3">
             <Col md={6} className="mb-3">
               <Form.Group controlId="grandFatherName">
-                <Form.Label className="fw-bold">Grandfather’s Name *</Form.Label>
+                <Form.Label className="fw-bold">Grandfather's Name <small className="text-muted">(Auto-filled)</small></Form.Label>
                 <Form.Control
                   type="text"
                   name="grandFatherName"
@@ -291,6 +314,8 @@ function ClearanceForm({ show, handleClose }) {
                   isInvalid={!!errors.grandFatherName}
                   placeholder="Grandfather Name"
                   required
+                  readOnly
+                  className="bg-light"
                 />
                 <Form.Control.Feedback type="invalid">
                   {errors.grandFatherName}
@@ -301,7 +326,7 @@ function ClearanceForm({ show, handleClose }) {
             {/* Sex */}
             <Col md={6} className="mb-3">
               <Form.Group controlId="sex">
-                <Form.Label className="fw-bold">Sex *</Form.Label>
+                <Form.Label className="fw-bold">Sex <small className="text-muted">(Auto-filled)</small></Form.Label>
                 <div>
                   <Form.Check
                     inline
@@ -311,6 +336,8 @@ function ClearanceForm({ show, handleClose }) {
                     label="Male"
                     checked={formData.sex === 'Male'}
                     onChange={handleChange}
+                    disabled
+                    className="bg-light"
                   />
                   <Form.Check
                     inline
@@ -320,6 +347,8 @@ function ClearanceForm({ show, handleClose }) {
                     label="Female"
                     checked={formData.sex === 'Female'}
                     onChange={handleChange}
+                    disabled
+                    className="bg-light"
                   />
                 </div>
               </Form.Group>
@@ -330,7 +359,7 @@ function ClearanceForm({ show, handleClose }) {
           <Row className="mb-3">
             <Col md={3} className="mb-3">
               <Form.Group controlId="studentId">
-                <Form.Label className="fw-bold">Student ID *</Form.Label>
+                <Form.Label className="fw-bold">Student ID <small className="text-muted">(Auto-filled)</small></Form.Label>
                 <Form.Control
                   type="text"
                   name="studentId"
@@ -339,6 +368,8 @@ function ClearanceForm({ show, handleClose }) {
                   isInvalid={!!errors.studentId}
                   placeholder="STU001"
                   required
+                  readOnly
+                  className="bg-light"
                 />
                 <Form.Control.Feedback type="invalid">
                   {errors.studentId}
@@ -349,7 +380,7 @@ function ClearanceForm({ show, handleClose }) {
             {/* Department */}
             <Col md={3} className="mb-3">
               <Form.Group controlId="department">
-                <Form.Label className="fw-bold">Department *</Form.Label>
+                <Form.Label className="fw-bold">Department <small className="text-muted">(Auto-filled)</small></Form.Label>
                 <Form.Control
                   type="text"
                   name="department"
@@ -358,6 +389,8 @@ function ClearanceForm({ show, handleClose }) {
                   isInvalid={!!errors.department}
                   placeholder="Computer Science"
                   required
+                  readOnly
+                  className="bg-light"
                 />
                 <Form.Control.Feedback type="invalid">
                   {errors.department}
@@ -375,7 +408,7 @@ function ClearanceForm({ show, handleClose }) {
                   value={formData.academicYear}
                   onChange={handleChange}
                   isInvalid={!!errors.academicYear}
-                  placeholder="e.g., 2016"
+                  placeholder="e.g., 2024"
                   required
                 />
                 <Form.Control.Feedback type="invalid">
@@ -398,6 +431,7 @@ function ClearanceForm({ show, handleClose }) {
                   <option value="">Select semester</option>
                   <option value="1st">1st</option>
                   <option value="2nd">2nd</option>
+                  <option value="Summer">Summer</option>
                 </Form.Select>
                 <Form.Control.Feedback type="invalid">
                   {errors.semester}
@@ -423,6 +457,9 @@ function ClearanceForm({ show, handleClose }) {
                   <option value="II">II</option>
                   <option value="III">III</option>
                   <option value="IV">IV</option>
+                  <option value="V">V</option>
+                  <option value="V">VI</option>
+                   <option value="V">VII</option>
                 </Form.Select>
                 <Form.Control.Feedback type="invalid">
                   {errors.yearOfStudy}
